@@ -36,13 +36,17 @@ func CleanBitmap(bitmap []byte) {
 	}
 }
 
-func IsNewPath(runBitmap []byte, trackerBitmap []byte) bool {
+func CheckRunEdges(runBitmap []byte, trackerBitmap []byte) (bool, int) {
 	discovered := false
+	totalDiscovered := 0
 	for i := 0; i < BitmapSize; i++ {
-		if runBitmap[i] != 0 && trackerBitmap[i] == 0 {
-			trackerBitmap[i] = 1 // Mark as seen
-			discovered = true
+		if runBitmap[i] != 0 {
+			totalDiscovered++
+			if trackerBitmap[i] == 0 {
+				trackerBitmap[i] = 1 // Mark as seen
+				discovered = true
+			}
 		}
 	}
-	return discovered
+	return discovered, totalDiscovered
 }

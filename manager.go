@@ -1,53 +1,86 @@
 package main
 
-import "os"
+import (
+	"os"
+	"path"
+)
 
-func Run(sourceFile string) {
+func RunFuzzer(sourceFile string, outputDir string, corpusDir string, totalRuns int, args []string) {
 	logger := SetupLogger()
-	// Step 1: Compile the binary with edge tracking
-	dir, err := CompileBinary(sourceFile)
+
+	ui := NewFuzzerUI(sourceFile, outputDir) // Create UI with config info
+
+	// Compile the binary with edge tracking
+	targetPath, err := CompileBinary(sourceFile)
 	if err != nil {
 		logger.Fatal(err)
 		return
 	}
-	defer os.RemoveAll(dir)
+	defer os.RemoveAll(path.Dir(targetPath))
 
-	// Step 2: Setup shared memory for coverage tracking
+	// Setup shared memory for coverage tracking
 	shmId, bitmap := SetupSHM()
 	logger.Printf("Shared memory set up with ID: %d\n", shmId)
 	trackerBitmap := make([]byte, BitmapSize)
 	CleanBitmap(trackerBitmap)
 
-	// Step 3: Run the target binary with some input
-	targetPath := dir + "/binfuzz"
-	args := []string{}
-	inputData := []byte("AAAAAAAAAA")
+	// Prepare corpus
+	corpusHandler, err := NewCorpusHandlerFromDir(corpusDir)
+	if err != nil {
+		logger.Fatal(err)
+		return
+	}
 
-	for i := 0; i < 100; i++ {
-		// Step 4: Execute the target and get the coverage bitmap
-		logger.Printf("Run iteration %d with input: %s\n", i, string(inputData))
-		err := DoRun(targetPath, args, inputData, int(shmId))
+	// Initialize vars for tracking crashes and edges
+	crashesFound := 0
+	maxEdges := 0
+	newPathsFound := 0
+	inputData := corpusHandler.GetRandomInput()
+	consecutiveNoNewPath := 0
+
+	for currentRun := 0; totalRuns == 0 || currentRun < totalRuns; currentRun++ {
+		// Execute the target and get the coverage bitmap
+		logger.Printf("Run iteration %d with input: %s\n", currentRun, string(inputData))
+		err, crashErr, stdout, stderr := DoRun(targetPath, args, inputData, int(shmId))
 		if err != nil {
 			// Crash or error occurred
 			logger.Print(err)
+			continue
 		}
 
-		// Step 5: Check if new paths were discovered
-		if IsNewPath(bitmap, trackerBitmap) {
-			println("New path discovered!")
+		// Check if new paths were discovered
+		newPath, edges := CheckRunEdges(bitmap, trackerBitmap)
+
+		// If it's not a new path, we can skip crash checking to save time
+		// and avoid duplicating crash reports for the same path
+		if newPath {
+			newPathsFound++
+			if crashErr != nil {
+				isCrash := CheckForCrash(crashErr, outputDir, inputData, stdout, stderr)
+				if isCrash {
+					crashesFound++
+					logger.Printf("Crash #%d found on run %d!\n", crashesFound, currentRun)
+				}
+			}
+			corpusHandler.AddInterestingInput(inputData)
+			consecutiveNoNewPath = 0
 		} else {
-			println("No new paths.")
+			consecutiveNoNewPath++
+			if consecutiveNoNewPath == 500 {
+				inputData = corpusHandler.GetRandomInput()
+			}
 		}
 
-		// Step 6: Clear the run bitmap for the next iteration
+		inputData = MutateInput(inputData)
+		if edges > maxEdges {
+			maxEdges = edges
+		}
+
+		// Update the UI with current stats: runs, new paths, edges, corpus size, stalled count, last input
+		ui.Update(currentRun+1, newPathsFound, maxEdges, len(corpusHandler.InterestingInputs), consecutiveNoNewPath, inputData)
+
+		// Clear the run bitmap for the next iteration
 		CleanBitmap(bitmap)
-
-		// Step 7: Modify inputData for next run
-		if i%2 == 0 {
-			inputData = Mutate(inputData)
-		} else {
-			inputData = ByteSwap(inputData)
-		}
 	}
 
 }

@@ -10,7 +10,7 @@ int func1(int a) {
 }
 
 int func2(int b) {
-    if (b == 200) {
+    if (b == 126) {
         return *(int *)(0x41414141);
     }
 }

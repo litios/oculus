@@ -13,14 +13,16 @@ func CompileBinary(sourceFile string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	cmd := exec.Command("clang", "-fsanitize-coverage=trace-pc-guard", "-o",
-		path.Join(tempDir, "binfuzz"), EdgeTrackerPath, sourceFile)
+
+	binPath := path.Join(tempDir, "binfuzz")
+	cmd := exec.Command("clang", "-fsanitize-coverage=trace-pc-guard", "-fsanitize=address", "-fsanitize=undefined", "-o",
+		binPath, EdgeTrackerPath, sourceFile)
 
 	err = cmd.Run()
 	if err != nil {
 		return "", err
 	}
-	return tempDir, nil
+	return binPath, nil
 }
 
 func CompileEdgeTracker() error {

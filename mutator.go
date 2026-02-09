@@ -3,7 +3,7 @@ package main
 import "math/rand"
 
 // Mutate flips a random bit in the provided byte slice
-func Mutate(data []byte) []byte {
+func RandomBitFlip(data []byte) []byte {
 	if len(data) == 0 {
 		return data
 	}
@@ -44,4 +44,16 @@ func ByteSwap(data []byte) []byte {
 	swapped[idx1], swapped[idx2] = swapped[idx2], swapped[idx1]
 
 	return swapped
+}
+
+func MutateInput(input []byte) []byte {
+	// Randomly choose a mutation strategy
+	switch rand.Intn(2) {
+	case 0:
+		return RandomBitFlip(input)
+	case 1:
+		return ByteSwap(input)
+	default:
+		return input
+	}
 }
