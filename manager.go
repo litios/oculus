@@ -1,22 +1,48 @@
 package main
 
 import (
+	"fmt"
+	"log"
 	"os"
+	"os/signal"
 	"path"
+	"syscall"
 )
 
-func RunFuzzer(sourceFile string, outputDir string, corpusDir string, totalRuns int, args []string) {
-	logger := SetupLogger()
+var CleanupPath string
 
+func HandleCtrlC() {
+	c := make(chan os.Signal, 1)
+	signal.Notify(c, os.Interrupt, syscall.SIGTERM)
+	go func() {
+		<-c
+		fmt.Println("\n[!] Received interrupt signal, cleaning up and exiting...")
+		err := os.RemoveAll(CleanupPath)
+		if err != nil {
+			fmt.Println("\n[!] Error cleaning up temporary directory:", err)
+		}
+		os.Exit(1)
+	}()
+}
+
+func RunFuzzer(sourceFile string, outputDir string, corpusDir string, totalRuns int, args []string, logPath string) {
+	var logger *log.Logger
+	if logPath != "" {
+		logger = SetupLogger(logPath) // Initialize logger to write to a file
+	} else {
+		// Send to /dev/null if no log path is provided
+		logger = log.New(os.NewFile(0, os.DevNull), "| ", log.LstdFlags|log.Lmsgprefix)
+	}
 	ui := NewFuzzerUI(sourceFile, outputDir) // Create UI with config info
 
 	// Compile the binary with edge tracking
-	targetPath, err := CompileBinary(sourceFile)
+	binaryPath, err := CompileBinary(sourceFile)
 	if err != nil {
 		logger.Fatal(err)
 		return
 	}
-	defer os.RemoveAll(path.Dir(targetPath))
+	CleanupPath = path.Dir(binaryPath)
+	HandleCtrlC()
 
 	// Setup shared memory for coverage tracking
 	shmId, bitmap := SetupSHM()
@@ -40,8 +66,7 @@ func RunFuzzer(sourceFile string, outputDir string, corpusDir string, totalRuns 
 
 	for currentRun := 0; totalRuns == 0 || currentRun < totalRuns; currentRun++ {
 		// Execute the target and get the coverage bitmap
-		logger.Printf("Run iteration %d with input: %s\n", currentRun, string(inputData))
-		err, crashErr, stdout, stderr := DoRun(targetPath, args, inputData, int(shmId))
+		err, crashErr, stdout, stderr := DoRun(binaryPath, args, inputData, int(shmId))
 		if err != nil {
 			// Crash or error occurred
 			logger.Print(err)
@@ -76,8 +101,8 @@ func RunFuzzer(sourceFile string, outputDir string, corpusDir string, totalRuns 
 			maxEdges = edges
 		}
 
-		// Update the UI with current stats: runs, new paths, edges, corpus size, stalled count, last input
-		ui.Update(currentRun+1, newPathsFound, maxEdges, len(corpusHandler.InterestingInputs), consecutiveNoNewPath, inputData)
+		// Update the UI with current stats: runs, crashes, edges, corpus size, stalled count, last input
+		ui.Update(currentRun+1, crashesFound, maxEdges, len(corpusHandler.InterestingInputs), consecutiveNoNewPath, inputData)
 
 		// Clear the run bitmap for the next iteration
 		CleanBitmap(bitmap)

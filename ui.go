@@ -7,10 +7,22 @@ import (
 	"github.com/charmbracelet/lipgloss"
 )
 
+var art = `
+         -0CULU5-           
+
+        =@@@@@@@@@=        
+     @@@@%      %@@@@.     
+   %@@@@.  +%%%+  .@@@@%   
+  *@@@@%  =@@@@@=  %@@@@#  
+   =@@@@.  *@@@*  .@@@@+   
+     *@@@%      %@@@%      
+        :%@@@@@@@@=    
+`
+
 // FuzzerUI manages the interactive terminal display
 type FuzzerUI struct {
 	totalRuns       int
-	newPaths        int
+	crashes         int
 	edgesDiscovered int
 	sourceFile      string
 	outputDir       string
@@ -30,9 +42,9 @@ func NewFuzzerUI(sourceFile, outputDir string) *FuzzerUI {
 }
 
 // Update updates the metrics
-func (f *FuzzerUI) Update(runs, paths, edges, corpusSize, stallCount int, lastInput []byte) {
+func (f *FuzzerUI) Update(runs, crashes, edges, corpusSize, stallCount int, lastInput []byte) {
 	f.totalRuns = runs
-	f.newPaths = paths
+	f.crashes = crashes
 	f.edgesDiscovered = edges
 	f.corpusSize = corpusSize
 	f.stallCount = stallCount
@@ -43,9 +55,9 @@ func (f *FuzzerUI) Update(runs, paths, edges, corpusSize, stallCount int, lastIn
 // Render draws the UI to the terminal
 func (f *FuzzerUI) Render() {
 	// Simple 3-color palette
-	borderColor := lipgloss.Color("51") // Cyan
-	titleColor := lipgloss.Color("201") // Magenta
-	infoColor := lipgloss.Color("226")  // Yellow
+	borderColor := lipgloss.Color("#ffa200") // Cyan
+	titleColor := lipgloss.Color("201")      // Magenta
+	infoColor := lipgloss.Color("226")       // Yellow
 
 	// Styles
 	borderStyle := lipgloss.NewStyle().
@@ -58,43 +70,6 @@ func (f *FuzzerUI) Render() {
 	infoStyle := lipgloss.NewStyle().
 		Foreground(infoColor)
 
-	// ASCII Art Eye
-	eye := `
-    ╭─────────────╮
-    │  ◉ ⬤ ◉  │
-    │  ◯ ◯ ◯  │
-    ╰─────────────╯
-    `
-
-	// Configuration section
-	config := fmt.Sprintf("Source:  %s\nOutput:  %s\nElapsed: %s",
-		f.sourceFile,
-		f.outputDir,
-		f.getElapsedTime(),
-	)
-
-	// Metrics section
-	metrics := fmt.Sprintf("Runs:     %d\nPaths:    %d\nEdges:    %d\nCorpus:   %d\nStalled:  %d",
-		f.totalRuns,
-		f.newPaths,
-		f.edgesDiscovered,
-		f.corpusSize,
-		f.stallCount,
-	)
-
-	// Top section with eye and config
-	configBox := borderStyle.
-		Border(lipgloss.RoundedBorder()).
-		Padding(1, 2).
-		Render(config)
-
-	metricsBox := borderStyle.
-		Border(lipgloss.RoundedBorder()).
-		Padding(1, 2).
-		Render(metrics)
-
-	topRow := lipgloss.JoinHorizontal(lipgloss.Top, eye, configBox, metricsBox)
-
 	// Last input section
 	inputDisplay := "[ no input yet ]"
 	if len(f.lastInput) > 0 {
@@ -105,21 +80,44 @@ func (f *FuzzerUI) Render() {
 		inputDisplay = inputStr
 	}
 
-	inputBox := borderStyle.
+	// Configuration section
+	config := fmt.Sprintf("Source:  %s\nOutput:  %s\nElapsed: %s\n%s\n%s",
+		f.sourceFile,
+		f.outputDir,
+		f.getElapsedTime(),
+		titleStyle.Render("Last Input:"),
+		infoStyle.Render(inputDisplay))
+	// Metrics section
+	metrics := fmt.Sprintf("Runs:     %d\nCrashes:  %d\nEdges:    %d\nCorpus:   %d\nStalled:  %d",
+		f.totalRuns,
+		f.crashes,
+		f.edgesDiscovered,
+		f.corpusSize,
+		f.stallCount,
+	)
+
+	// Top section with eye and config
+	configBox := borderStyle.
+		Border(lipgloss.RoundedBorder()).
+		MarginTop(2).
+		Padding(1, 2).
+		Height(7).
+		// Width(49).
+		Render(config)
+
+	metricsBox := borderStyle.
 		Border(lipgloss.RoundedBorder()).
 		Padding(1, 2).
-		Width(100).
-		Render(fmt.Sprintf("%s\n%s",
-			titleStyle.Render("Last Input:"),
-			infoStyle.Render(inputDisplay),
-		))
+		MarginTop(2).
+		// Width(49).
+		Render(metrics)
+
+	topRow := lipgloss.JoinHorizontal(lipgloss.Left, art, metricsBox, configBox)
 
 	// Combine all sections
 	panel := lipgloss.JoinVertical(
 		lipgloss.Center,
 		topRow,
-		"",
-		inputBox,
 	)
 
 	// Clear screen and print

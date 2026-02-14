@@ -18,6 +18,7 @@ type CLIConfig struct {
 	Verbose       bool
 	EnableUI      bool
 	BinArgs       []string
+	LogPath       string
 }
 
 var config CLIConfig
@@ -37,7 +38,7 @@ var fuzzCmd = &cobra.Command{
 			return fmt.Errorf("--source flag is required")
 		}
 
-		RunFuzzer(config.SourceFile, config.OutputDir, config.CorpusDir, config.MaxIterations, config.BinArgs)
+		RunFuzzer(config.SourceFile, config.OutputDir, config.CorpusDir, config.MaxIterations, config.BinArgs, config.LogPath)
 		return nil
 	},
 }
@@ -50,7 +51,8 @@ func init() {
 	fuzzCmd.Flags().IntVarP(&config.MaxIterations, "iterations", "i", 0, "Maximum number of fuzzing iterations, 0 for infinite")
 	fuzzCmd.Flags().IntVarP(&config.TimeoutMS, "timeout", "t", 5000, "Timeout per execution in milliseconds")
 	fuzzCmd.Flags().BoolVarP(&config.Verbose, "verbose", "v", false, "Verbose output")
-	fuzzCmd.Flags().StringArrayVarP(&config.BinArgs, "binargs", "b", []string{}, "Arguments to pass to the target binary (can be specified multiple times)")
+	fuzzCmd.Flags().StringArrayVarP(&config.BinArgs, "binargs", "a", []string{}, "Arguments to pass to the target binary (can be specified multiple times)")
+	fuzzCmd.Flags().StringVarP(&config.LogPath, "log", "l", "", "Path to log file")
 	//fuzzCmd.Flags().BoolVarP(&config.EnableUI, "ui", "u", true, "Enable interactive UI")
 
 	rootCmd.AddCommand(fuzzCmd)

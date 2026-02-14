@@ -5,7 +5,10 @@ import (
 	"os"
 )
 
-func SetupLogger() *log.Logger {
-	return log.New(os.Stdout, "| ", log.LstdFlags|log.Lmsgprefix)
-
+func SetupLogger(outputPath string) *log.Logger {
+	outputFile, err := os.OpenFile(outputPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0644)
+	if err != nil {
+		log.Fatal(err)
+	}
+	return log.New(outputFile, "| ", log.LstdFlags|log.Lmsgprefix)
 }
